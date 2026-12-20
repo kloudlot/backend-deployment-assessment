@@ -1,0 +1,14 @@
+
+.git
+**/.git
+**/.terraform
+terraform/
+evidence/
+.env
+.env.*
+!.env.example
+*.tfstate
+*.tfstate.*
+*.pem
+mongodb.key
+README.md
