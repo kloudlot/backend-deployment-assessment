@@ -350,7 +350,7 @@ resource "aws_eip" "bastion" {
 # Backend EC2 instance in private subnet
 resource "aws_instance" "backend" {
   ami                    = data.aws_ami.amazon_linux_2.id
-  instance_type          = var.instance_type
+  instance_type          = var.backend_instance_type
   subnet_id              = aws_subnet.private[0].id
   vpc_security_group_ids = [aws_security_group.backend.id]
   key_name               = aws_key_pair.assessment.key_name

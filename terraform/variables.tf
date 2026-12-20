@@ -30,7 +30,7 @@ variable "public_key_path" {
 variable "instance_type" {
   description = "EC2 instance type for assessment resources"
   type        = string
-  default     = "t3.micro"
+  default     = "t3.medium"
 }
 
 variable "mongo_root_username" {
@@ -43,4 +43,10 @@ variable "mongo_root_password" {
   description = "MongoDB root password"
   type        = string
   sensitive   = true
+}
+
+variable "backend_instance_type" {
+  description = "EC2 instance type for the backend server"
+  type        = string
+  default     = "t3.medium"
 }
