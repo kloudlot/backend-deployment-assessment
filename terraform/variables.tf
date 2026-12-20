@@ -15,3 +15,14 @@ variable "environment" {
   type        = string
   default     = "dev"
 }
+
+variable "admin_cidr" {
+  description = "Public IP CIDR allowed to SSH into the Bastion"
+  type        = string
+}
+
+variable "public_key_path" {
+  description = "Path to the SSH public key used for EC2 access"
+  type        = string
+  default     = "~/.ssh/backend-assessment-key.pub"
+}

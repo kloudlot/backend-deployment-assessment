@@ -1,0 +1,7 @@
+
+aws_region   = "eu-west-1"
+project_name = "backend-deployment-assessment"
+environment  = "dev"
+
+# Replace with your actual public IP
+admin_cidr = "YOUR_PUBLIC_IP/32"
