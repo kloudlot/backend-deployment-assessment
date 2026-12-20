@@ -26,3 +26,21 @@ variable "public_key_path" {
   type        = string
   default     = "~/.ssh/backend-assessment-key.pub"
 }
+
+variable "instance_type" {
+  description = "EC2 instance type for assessment resources"
+  type        = string
+  default     = "t3.micro"
+}
+
+variable "mongo_root_username" {
+  description = "MongoDB root username"
+  type        = string
+  default     = "admin"
+}
+
+variable "mongo_root_password" {
+  description = "MongoDB root password"
+  type        = string
+  sensitive   = true
+}

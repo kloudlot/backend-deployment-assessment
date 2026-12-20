@@ -277,6 +277,14 @@ resource "aws_security_group" "mongodb" {
     security_groups = [aws_security_group.backend.id]
   }
 
+  ingress {
+    description     = "SSH from Bastion host"
+    from_port       = 22
+    to_port         = 22
+    protocol        = "tcp"
+    security_groups = [aws_security_group.bastion.id]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -286,5 +294,154 @@ resource "aws_security_group" "mongodb" {
 
   tags = {
     Name = "${var.project_name}-mongodb-sg"
+  }
+}
+
+# Latest Amazon Linux 2 AMI
+data "aws_ami" "amazon_linux_2" {
+  most_recent = true
+  owners      = ["amazon"]
+
+  filter {
+    name   = "name"
+    values = ["amzn2-ami-hvm-*-x86_64-gp2"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = ["x86_64"]
+  }
+}
+
+# SSH key pair
+resource "aws_key_pair" "assessment" {
+  key_name   = "${var.project_name}-key"
+  public_key = file(pathexpand(var.public_key_path))
+
+  tags = {
+    Name = "${var.project_name}-key"
+  }
+}
+
+# Bastion host in public subnet
+resource "aws_instance" "bastion" {
+  ami                         = data.aws_ami.amazon_linux_2.id
+  instance_type               = var.instance_type
+  subnet_id                   = aws_subnet.public[0].id
+  vpc_security_group_ids      = [aws_security_group.bastion.id]
+  key_name                    = aws_key_pair.assessment.key_name
+  associate_public_ip_address = true
+
+  tags = {
+    Name = "${var.project_name}-bastion"
+    Role = "bastion"
+  }
+}
+
+resource "aws_eip" "bastion" {
+  domain   = "vpc"
+  instance = aws_instance.bastion.id
+
+  tags = {
+    Name = "${var.project_name}-bastion-eip"
+  }
+}
+
+# Backend EC2 instance in private subnet
+resource "aws_instance" "backend" {
+  ami                    = data.aws_ami.amazon_linux_2.id
+  instance_type          = var.instance_type
+  subnet_id              = aws_subnet.private[0].id
+  vpc_security_group_ids = [aws_security_group.backend.id]
+  key_name               = aws_key_pair.assessment.key_name
+  user_data              = file("${path.module}/user_data/backend_setup.sh")
+
+  root_block_device {
+    encrypted = true
+  }
+
+  tags = {
+    Name = "${var.project_name}-backend"
+    Role = "backend"
+  }
+}
+
+# MongoDB EC2 instance in the other private subnet
+resource "aws_instance" "mongodb" {
+  ami                    = data.aws_ami.amazon_linux_2.id
+  instance_type          = var.instance_type
+  subnet_id              = aws_subnet.private[1].id
+  vpc_security_group_ids = [aws_security_group.mongodb.id]
+  key_name               = aws_key_pair.assessment.key_name
+
+  user_data = templatefile("${path.module}/user_data/mongodb_setup.sh", {
+    mongo_root_username = var.mongo_root_username
+    mongo_root_password = var.mongo_root_password
+  })
+
+  root_block_device {
+    encrypted = true
+  }
+
+  tags = {
+    Name = "${var.project_name}-mongodb"
+    Role = "database"
+  }
+}
+
+# Application Load Balancer
+resource "aws_lb" "backend" {
+  name               = "bda-alb"
+  internal           = false
+  load_balancer_type = "application"
+  security_groups    = [aws_security_group.alb.id]
+  subnets            = aws_subnet.public[*].id
+
+  tags = {
+    Name = "${var.project_name}-alb"
+  }
+}
+
+# Backend target group
+resource "aws_lb_target_group" "backend" {
+  name        = "bda-backend-tg"
+  port        = 8080
+  protocol    = "HTTP"
+  vpc_id      = aws_vpc.main.id
+  target_type = "instance"
+
+  health_check {
+    enabled             = true
+    path                = "/health"
+    protocol            = "HTTP"
+    port                = "traffic-port"
+    matcher             = "200-399"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = {
+    Name = "${var.project_name}-target-group"
+  }
+}
+
+# Register backend EC2 instance
+resource "aws_lb_target_group_attachment" "backend" {
+  target_group_arn = aws_lb_target_group.backend.arn
+  target_id        = aws_instance.backend.id
+  port             = 8080
+}
+
+# HTTP listener
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.backend.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend.arn
   }
 }
